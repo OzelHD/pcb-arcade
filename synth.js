@@ -93,7 +93,7 @@ export function instruments({ctx,out,echo}){
     }
   }
 
-  // The two space tracks share a stereo hall and a ducked backing bus.
+  // The space tracks share a stereo hall and a ducked backing bus.
   // Build them only when either track is actually queued.
   let space
   function spaceBand(){
@@ -151,8 +151,100 @@ export function instruments({ctx,out,echo}){
       env.connect(hall)
       wash.start(t);wash.stop(t+duration)
     }
+    // Contrast a wide, bright lift synth with a very centered, hollow pulse.
+    // Put the longer repeats behind the melody rather than filling the
+    // silence between phrases with extra lead notes.
+    const laser=wave([0,1,.65,.36,.23,.2,.19,.15,.09,.068,.06,.055,.042,.038,.027,.021,.02])
+    const hollow=wave([0,1,.032,.3,.014,.14,.008,.079,0,.037,0,.018])
+    const pitches={c:60,d:62,e:64,f:65,g:67,a:69,b:70,C:72,D:74,E:76,F:77,G:79,A:81}
+    function featured(song,bar,i,t,q){
+      const lift=song.voice==='lift'
+      const build=lift?24:20,quiet=bar>=build-8&&bar<build
+      const final=bar>=build,roll=quiet&&bar>=build-2
+      const cut=(bar===build-1||bar===31)&&i>=12
+      const driving=!quiet&&!cut
+      const degree=song.chords[bar%song.chords.length]
+      const root=pitch(song,degree)
+      const sub=root>=67?root-36:root-24
+      const line=song.hooks[bar]
+      if(!i){
+        if(bar===0||bar===build||bar===(lift?8:6))sweep(t,q*2.6,false)
+        if(bar===build-1||bar===31)sweep(t,q*3.8,true)
+        // Open the filter impression by moving the sustained harmony up
+        // an octave during the climb, then leave the drop clear for the riff.
+        for(const [n,d] of [0,2,4].entries()){
+          const k=pitch(song,degree+d)
+          const pad=k>71?k-12:k
+          voice(t,pad,string,backing,quiet ? .048 : .024,3.68*q,.23*q,.91*q,n*6-6)
+          if(quiet)voice(t,pad+12,reed,n===1?left:right,.021,3.6*q,.8*q,q,n*3-3)
+        }
+      }
+      if(i%4===0){
+        const gain=backing.gain
+        gain.setValueAtTime(1,t)
+        if(driving){
+          gain.linearRampToValueAtTime(.12,t+.012)
+          gain.setValueAtTime(.12,t+.18*q)
+          gain.linearRampToValueAtTime(1,t+.52*q)
+        }
+      }
+      if(driving){
+        if(song.kick.includes(i))drum(t,lift||final)
+        if(song.snare.includes(i)){
+          hit(t,true);hit(t+.016,true)
+          tone(t,54,'triangle',.12,.14)
+        }
+        if(song.hats.includes(i)){hit(t,false);hit(t+.046,false)}
+        if((final||bar>=6)&&i%4===3)hit(t,false)
+        const symbol=song.bass[i]
+        if(symbol!=='.'){
+          const k=sub+(symbol==='7'?12:0)
+          const len=q*(lift ? .54 : .245)
+          tone(t,k,bass,len,.29)
+          tone(t,k+12,grit,len*.93,lift ? .128 : .085)
+          tone(t,k,'sine',len,.11)
+        }
+      }
+      if(roll&&!cut&&i%(bar===build-1?1:2)===0)hit(t,true)
+      if(cut)return
+      if(lift){
+        // A gated stereo chord bed behind the short fifth/third calls.
+        if((!quiet||roll)&&[1,3,6,9,11,14].includes(i)){
+          for(const d of [0,2,4])tone(t,pitch(song,degree+d),string,q*.29,.039)
+        }
+        if(i%4===3&&(final||quiet))voice(t,root+12,ping,i%8===3?left:right,.042,.07*q,.003,.28*q)
+      }else if(i%2===0){
+        // The octave/fifth ostinato continues through the rests in the lead.
+        const k=sub+24+[0,7,12,7][(i>>1)%4]
+        voice(t,k,hollow,backing,quiet ? .074 : .059,q*.29,.006,q*.21)
+        if(final&&i%4===2)tone(t+q*.25,k-12,string,q*.2,.063,true)
+      }
+      if(i%2)return
+      const pos=i>>1,k=pitches[line[pos]]
+      if(k===undefined)return
+      let slots=1
+      while(line[pos+slots]==='-')slots++
+      const span=slots*q*.5
+      if(lift){
+        const length=span*(quiet ? .89 : .73)
+        voice(t,k,laser,left,.113,length,.006,.095,-9,-.15)
+        voice(t,k,laser,right,.112,length,.008,.1,10,-.15)
+        voice(t,k-12,string,backing,.085,length,.011,.12)
+        voice(t,k+12,ping,right,final ? .058 : .035,.046,.003,.135)
+      }else{
+        const len=span*(slots>2 ? .73 : .79)
+        const from=pitches[line[pos-1]]
+        const slide=from===undefined?0:(from-k)*.38
+        voice(t,k,hollow,out,.173,len,.006,.115,0,slide)
+        voice(t,k+12,reed,left,.042,len,.009,.14,-4,slide)
+        voice(t,k,hollow,right,.044,len,.008,.185,5,slide)
+        voice(t+1.5*q,k,hollow,left,.039,len*.74,.01,.14)
+        if(final)voice(t,k-12,string,backing,.081,len,.01,.13)
+      }
+    }
     return (song,step,t,q)=>{
       const i=step%16,bar=step>>4,part=bar>>3,j=bar%8
+      if(song.voice==='lift'||song.voice==='signal')return featured(song,bar,i,t,q)
       const dream=song.voice==='orbit',drop=part===3,breakdown=part===2
       const lifting=breakdown&&j>=4,cut=j===7&&i>=12
       const driving=!cut&&(!breakdown||(lifting&&j<6))
@@ -241,7 +333,7 @@ export function instruments({ctx,out,echo}){
   return (song,absoluteStep,time,q)=>{
     const step=absoluteStep%trackSteps
     if(song.original)return original(step,time,q)
-    if(song.voice==='rave'||song.voice==='orbit'){
+    if(song.voice==='rave'||song.voice==='orbit'||song.voice==='lift'||song.voice==='signal'){
       space??=spaceBand()
       return space(song,step,time,q)
     }

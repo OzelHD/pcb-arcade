@@ -4,10 +4,42 @@ export const trackSteps=32*16
 export const defaultBpm=160
 export const minBpm=80,maxBpm=240
 
+// The two opening mixes use named pitches. Upper case starts at C5,
+// lower case at C4. The only B in the second chart is B flat.
+const climb=[
+  '..AEECCA','e.AEECCA','e.AEECCA','e.AE-CCA',
+  'd..AFFDD','A..AFFDD','A..GEECC','g..GECg-'
+]
+const tower=[
+  'a---e.C-','a---e.E-','a.CAe.CA','e.A-C-E-',
+  'd---a.F-','d..A-F-D','c..GE-C-','g--.GE..'
+]
+const signal=[
+  'D-...EFE','D-...EFE','DEFEDEFE','DEFED-a-','C-------','........'
+]
+const reply=[
+  'b-..FGFE','F-..FGFE','FGFEFGFE','FGFEF-E-','D-------','....C-..'
+]
+const interlude=['d---f-a-','d---a-C-','g---b-D-','F-E-D-..']
+const descent=[0,0,0,0,4,4],rise=[3,3,3,3,5,5],turn=[0,0,3,5]
+
 // Lead figures use scale degrees 0..9 on eighth notes, '-' ties the
 // previous note, and '.' leaves space. Bass figures are chord-relative,
 // on sixteenths. The last chart uses the original synth score.
 export const tracks=[
+  {
+    title:'Euro-Mir',style:'Lift Off! synth mix',root:57,voice:'lift',
+    chords:[0,0,0,0,3,3,2,2],
+    hooks:[...climb,...climb,...tower,...climb],
+    kick:[0,4,8,12],snare:[4,12],hats:[2,6,10,14],bass:'..0...0...0...0.'
+  },
+  {
+    title:'ResuRection',style:'PPK synth mix',root:62,voice:'signal',
+    // Give the delayed notes two bars to decay before the answering figure.
+    chords:[...descent,...rise,...turn,...turn,...descent,...rise],
+    hooks:[...signal,...reply,...interlude,...interlude,...signal,...reply],
+    kick:[0,4,8,12],snare:[4,12],hats:[2,6,10,14],bass:'.00..00..00..07.'
+  },
   {
     title:'Mir Express',style:'Space rave',root:66,voice:'rave',
     chords:[0,5,2,6,0,3,5,4],

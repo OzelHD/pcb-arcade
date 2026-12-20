@@ -240,6 +240,7 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
   }
   el('slower').onclick=()=>tempo(-5)
   el('faster').onclick=()=>tempo(5)
+  el('tempo').onclick=()=>tempo((bpm===140?defaultBpm:140)-bpm)
   el('prevSong').onclick=()=>changeTrack(()=>playlist.previous())
   el('nextSong').onclick=()=>changeTrack(()=>playlist.next())
   song.onchange=()=>changeTrack(()=>playlist.select(song.selectedIndex))

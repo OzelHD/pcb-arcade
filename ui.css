@@ -357,7 +357,7 @@ body:has(#party[open]){overflow:hidden}
 #deck label{gap:7px}
 #deck .tempo{gap:2px}
 #tempo{background:#071511;color:#93ff9c;text-align:center;text-shadow:0 0 4px #29db75;padding:5px 9px 4px;font:bold 15px/21px var(--mono);letter-spacing:1px;white-space:pre;box-shadow:var(--sunk)}
-#deck .tempo button{padding:0;width:26px;font-weight:700;font-size:16px}
+#deck .tempo button:not(#tempo){padding:0;width:26px;font-weight:700;font-size:16px}
 #play{min-width:78px}
 #play i{display:block;width:10px;height:12px;border:solid #25304b;border-width:0 3px}
 #play.stopped i{border:6px solid transparent;border-left:10px solid #145b39;border-right:0}
