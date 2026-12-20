@@ -1,3 +1,7 @@
+> [!WARNING]
+> This project is purely vibecoded. There has not been any human involvement in coding or writing other than this sentence here whatsoever.
+
+
 # PCB Arcade
 
 [Play in your browser](https://ozelhd.github.io/pcb-arcade/)
