@@ -5,14 +5,13 @@ export const defaultBpm=160
 export const minBpm=80,maxBpm=240
 
 // The two opening mixes use named pitches. Upper case starts at C5,
-// lower case at C4. The only B in the second chart is B flat.
-const climb=[
-  '..AEECCA','e.AEECCA','e.AEECCA','e.AE-CCA',
-  'd..AFFDD','A..AFFDD','A..GEECC','g..GECg-'
-]
+// lower case at C4. B is natural in A minor and flat in D minor.
+const mirHook=['aEFEDECE','aEFEDEGE']
+const ascent=['abCDEFED','Cba---..']
+const climb=[...mirHook,...mirHook,...mirHook,...ascent]
 const tower=[
-  'a---e.C-','a---e.E-','a.CAe.CA','e.A-C-E-',
-  'd---a.F-','d..A-F-D','c..GE-C-','g--.GE..'
+  'a---b---','C---D---','E---F---','E---D---',
+  'C---b---','a-------',...ascent
 ]
 const signal=[
   'D-...EFE','D-...EFE','DEFEDEFE','DEFED-a-','C-------','........'
@@ -29,7 +28,7 @@ const descent=[0,0,0,0,4,4],rise=[3,3,3,3,5,5],turn=[0,0,3,5]
 export const tracks=[
   {
     title:'Euro-Mir',style:'Lift Off! synth mix',root:57,voice:'lift',
-    chords:[0,0,0,0,3,3,2,2],
+    chords:[0,5,3,6,0,5,3,6], // Am - F - Dm - G
     hooks:[...climb,...climb,...tower,...climb],
     kick:[0,4,8,12],snare:[4,12],hats:[2,6,10,14],bass:'..0...0...0...0.'
   },

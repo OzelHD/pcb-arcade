@@ -2,11 +2,12 @@ import * as T from './three.module.js'
 import {surfaceMap,pilot,eye,tracePark} from './motion.js'
 import {solids} from './rockets.js'
 import {pointerCapture} from './capture.js'
+import {createRideAudio} from './synth.js'
 
 const el=id=>document.getElementById(id)
 const readable=(ref,meta)=>[ref,meta?.value,meta?.pn,meta?.dnp?'DNP':''].filter(Boolean).join(' · ')
 const controls=['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',
-  'ShiftLeft','ShiftRight','Space','KeyF','KeyR','KeyC','KeyL','KeyM','KeyT','KeyO','F7']
+  'ShiftLeft','ShiftRight','Space','KeyF','KeyR','KeyC','KeyL','KeyM','KeyT','KeyO','KeyU','KeyI','F7']
 const flightKeys=['KeyQ','KeyZ','KeyX','KeyB','KeyG','KeyH','KeyE','KeyV','KeyJ','Tab']
 
 function attitude(canvas,camera,p,w,h,stick){
@@ -245,6 +246,17 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
   let previous=0,slow=0,redraw=false
   function focus(){canvas.focus({preventScroll:true})}
   const mouse=el('mouseLock')
+  const ride=createRideAudio(),music=el('rideMusic'),wind=el('rideWind')
+  let musicOn=true,windOn=true
+  function rideSound(){
+    const riding=!!(player?.p.surfing||player?.p.flying)
+    music.hidden=wind.hidden=!riding
+    music.setAttribute('aria-pressed',String(musicOn))
+    wind.setAttribute('aria-pressed',String(windOn))
+    ride.sync(riding,musicOn?el('volume').valueAsNumber/100:0,windOn)
+  }
+  music.onclick=()=>{musicOn=!musicOn;rideSound();focus()}
+  wind.onclick=()=>{windOn=!windOn;rideSound();focus()}
   const notice=el('captureNotice'),noticeText=el('captureText'),desktop=el('desktopView')
   let stickX=0,stickY=0,unlockedAt=-Infinity,currentBoard,aimMode=true
   const capture=pointerCapture(canvas,(state,reason)=>{
@@ -297,6 +309,7 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
   function release(){keys.clear();taps.clear();drag=null;stickX=stickY=0}
   function changeMode(){
     const f=player.p.flying,s=player.p.surfing
+    rideSound()
     if(s&&world.park.segments.length&&!world.ramps){
       world.ramps=surfMesh(world.park)
       scene.add(world.ramps)
@@ -319,7 +332,8 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
       s?'W launch · A/D strafe · Shift boost · Space hop · C slide on landing · R restart · T walk':
       'WASD move · Mouse or arrows look · Shift run · C sneak / slide · Hold Space to hop · T surf · F fly · R reset'
     if(!f)el('pilotHelp').textContent+=' · O backflip / Shift+O frontflip'
-    el('pilotHelp').textContent+=' · 1–3 weapons · N sound · M mouse'
+    if(f||s)el('pilotHelp').textContent+=' · U music · I wind'
+    el('pilotHelp').textContent+=' · 1–3 weapons · N shots · M mouse'
     canvas.setAttribute('aria-label',el('pilotHelp').textContent)
     stage.querySelector('[data-hold="Space"]').textContent=f?'Fire':'Jump'
     stage.querySelector('[data-hold="KeyC"]').textContent=f?'Rudder':'Crouch'
@@ -404,6 +418,7 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
   }
   function stop(){
     if(!dialog.open)return
+    ride.stop()
     capture.release()
     ghosts?.dispose()
     for(const {ramps} of faces||[])if(ramps){
@@ -535,6 +550,7 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
     }
     camera.aspect=w/h
     const viewSpeed=p.flip?.entrySpeed??p.speed
+    if(p.flying||p.surfing)ride.update(viewSpeed,p.roll+p.spin,p.flying,windOn)
     const fov=(w/h<1?78:69)+(motion&&(p.flying||p.surfing||p.hops)?Math.min(15,viewSpeed*2.1):0)
     camera.fov=T.MathUtils.damp(camera.fov,fov,5,dt)
     if(Math.abs(camera.fov-fov)>.1)redraw=true
@@ -602,6 +618,8 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
     e.preventDefault()
     if(e.repeat)return
     if(e.code==='KeyM')toggleLock()
+    else if(e.code==='KeyU'&&!music.hidden)music.click()
+    else if(e.code==='KeyI'&&!wind.hidden)wind.click()
     else if(e.code==='KeyF'&&!player.p.flying)fly(true)
     else if(e.code==='KeyL')fly(false)
     else if(e.code==='KeyT')player.p.surfing?fly(false):startSurf()
@@ -620,7 +638,10 @@ export function createExplorer(frame,scene,renderer,rockets,resize,motion){
   }
   window.addEventListener('blur',leaveFocus)
   window.addEventListener('pagehide',stop)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)leaveFocus()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)leaveFocus()
+    if(dialog.open)rideSound()
+  })
   for(const b of stage.querySelectorAll('[data-hold]')){
     let held
     b.onpointerdown=e=>{

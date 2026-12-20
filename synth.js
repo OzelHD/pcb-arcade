@@ -1,4 +1,4 @@
-import {pitch,trackSteps} from './music.js'
+import {pitch,trackSteps,tracks,createPlaylist,defaultBpm} from './music.js'
 
 // Eight bars in F# minor. The second pass adds a higher answering pattern.
 // Each row holds the bass root, three chord tones and eight melody slots.
@@ -156,9 +156,11 @@ export function instruments({ctx,out,echo}){
     // silence between phrases with extra lead notes.
     const laser=wave([0,1,.65,.36,.23,.2,.19,.15,.09,.068,.06,.055,.042,.038,.027,.021,.02])
     const hollow=wave([0,1,.032,.3,.014,.14,.008,.079,0,.037,0,.018])
-    const pitches={c:60,d:62,e:64,f:65,g:67,a:69,b:70,C:72,D:74,E:76,F:77,G:79,A:81}
+    const aMinor={c:60,d:62,e:64,f:65,g:67,a:69,b:71,C:72,D:74,E:76,F:77,G:79,A:81}
+    const dMinor={...aMinor,b:70}
     function featured(song,bar,i,t,q){
       const lift=song.voice==='lift'
+      const pitches=lift?aMinor:dMinor
       const build=lift?24:20,quiet=bar>=build-8&&bar<build
       const final=bar>=build,roll=quiet&&bar>=build-2
       const cut=(bar===build-1||bar===31)&&i>=12
@@ -208,7 +210,7 @@ export function instruments({ctx,out,echo}){
       if(roll&&!cut&&i%(bar===build-1?1:2)===0)hit(t,true)
       if(cut)return
       if(lift){
-        // A gated stereo chord bed behind the short fifth/third calls.
+        // Keep the gated chords below the alternating lead figures.
         if((!quiet||roll)&&[1,3,6,9,11,14].includes(i)){
           for(const d of [0,2,4])tone(t,pitch(song,degree+d),string,q*.29,.039)
         }
@@ -227,8 +229,8 @@ export function instruments({ctx,out,echo}){
       const span=slots*q*.5
       if(lift){
         const length=span*(quiet ? .89 : .73)
-        voice(t,k,laser,left,.113,length,.006,.095,-9,-.15)
-        voice(t,k,laser,right,.112,length,.008,.1,10,-.15)
+        voice(t,k,laser,left,.113,length,.006,.095,-9)
+        voice(t,k,laser,right,.112,length,.008,.1,9)
         voice(t,k-12,string,backing,.085,length,.011,.12)
         voice(t,k+12,ping,right,final ? .058 : .035,.046,.003,.135)
       }else{
@@ -408,16 +410,16 @@ export function instruments({ctx,out,echo}){
   }
 }
 
-export function createSynth(){
+export function createSynth(addEffects){
   let current,volume=.52
   function stop(){
     if(!current)return
-    const {ctx,timer,out}=current
+    const {ctx,timer,master}=current
     current=null
     clearInterval(timer)
     const close=()=>ctx.close().catch(()=>{})
-    if(ctx.state!=='running'||!out)return close()
-    out.gain.setTargetAtTime(0,ctx.currentTime,.009)
+    if(ctx.state!=='running'||!master)return close()
+    master.gain.setTargetAtTime(0,ctx.currentTime,.009)
     setTimeout(close,65)
   }
   function setTempo(bpm,beat){
@@ -456,7 +458,9 @@ export function createSynth(){
       const limiter=ctx.createDynamicsCompressor()
       limiter.threshold.value=-8;limiter.knee.value=6;limiter.ratio.value=6
       limiter.attack.value=.003;limiter.release.value=.12
-      song.out.connect(limiter).connect(song.analyser).connect(ctx.destination)
+      song.master=ctx.createGain()
+      song.out.connect(song.master).connect(limiter).connect(song.analyser).connect(ctx.destination)
+      addEffects?.(ctx,song.master)
       song.echo=ctx.createDelay(1)
       setTempo(bpm,beat)
       await ctx.resume()
@@ -486,4 +490,65 @@ export function createSynth(){
     }
   }
   return {start,stop,setTempo,setVolume,spectrum,position}
+}
+
+// Two looping noise bands share the music clock and limiter. Modulate the
+// filters in place so acceleration never creates a pile of one-shot sounds.
+function airRush(ctx,master){
+  const noise=ctx.createBuffer(2,ctx.sampleRate*3,ctx.sampleRate)
+  for(let channel=0;channel<2;channel++){
+    const data=noise.getChannelData(channel)
+    for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+  }
+  const pan=ctx.createStereoPanner()
+  pan.connect(master)
+  function band(q,offset){
+    const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),level=ctx.createGain()
+    src.buffer=noise;src.loop=true
+    filter.type='bandpass';filter.Q.value=q
+    level.gain.value=0
+    src.connect(filter).connect(level).connect(pan)
+    src.start(0,offset)
+    return (freq,gain,t)=>{
+      filter.frequency.setTargetAtTime(freq,t,.085)
+      level.gain.setTargetAtTime(gain,t,.075)
+    }
+  }
+  const low=band(.75,0),high=band(1.15,1.21)
+  let last=-1,previous=0,gust=0
+  return (speed,roll,flying,enabled)=>{
+    const t=ctx.currentTime,dt=t-last
+    if(dt<.033)return
+    const rush=Math.max(0,Math.min(1,(speed-1.9)/(flying?4.6:4)))
+    const bank=Math.sin(roll)
+    gust=Math.max(gust*Math.exp(-dt*3),Math.min(1,Math.max(0,rush-previous)/dt*.17))
+    last=t;previous=rush
+    const air=enabled?rush*(.86+.1*Math.sin(4.3*t)+.06*Math.sin(8.1*t)+.26*Math.abs(bank)):0
+    low(125+250*rush,air*.46,t)
+    high(630+1750*rush+820*gust,air*(.085*rush+.095*gust),t)
+    pan.pan.setTargetAtTime(-.56*bank,t,.11)
+  }
+}
+
+export function createRideAudio(){
+  let wind,active=false,resumeBeat=0
+  const playlist=createPlaylist()
+  playlist.order='one'
+  const synth=createSynth((ctx,master)=>{wind=airRush(ctx,master)})
+  function stop(pause=false){
+    resumeBeat=pause?(synth.position()??resumeBeat)%(trackSteps/4):0
+    active=false
+    wind=null
+    synth.stop()
+  }
+  function sync(riding,musicVolume,windOn){
+    if(!riding)return stop()
+    if(document.hidden||(!musicVolume&&!windOn))return stop(true)
+    synth.setVolume(musicVolume*.72)
+    if(active)return
+    active=true
+    playlist.select(tracks.findIndex(song=>song.voice==='lift'))
+    synth.start(defaultBpm,resumeBeat,playlist).catch(()=>stop())
+  }
+  return {sync,stop,update(speed,roll,flying,windOn){wind?.(speed,roll,flying,windOn)}}
 }
