@@ -151,10 +151,38 @@ export function instruments({ctx,out,echo}){
       env.connect(hall)
       wash.start(t);wash.stop(t+duration)
     }
-    // Contrast a wide, bright lift synth with a very centered, hollow pulse.
-    // Put the longer repeats behind the melody rather than filling the
-    // silence between phrases with extra lead notes.
-    const laser=wave([0,1,.65,.36,.23,.2,.19,.15,.09,.068,.06,.055,.042,.038,.027,.021,.02])
+    // A round struck body, a much shorter metallic tine, and a stereo tail.
+    // Keep the half-beat repeats in the score, out of the dotted delay.
+    const mallet=wave([0,1,.74,.09,.19,.044,.047,.024,.016])
+    const tine=wave([0,.04,.53,.14,.6,.07,.31,.15,.32,.12,.2,.05,.09,.18,.13,.08,.17,.25,.04,.13,.18,.12])
+    function liftBell(t,key,pos,q,open){
+      const answer=pos===5||pos===7
+      const velocity=answer ? .57 : pos===3 ? .76 : 1
+      const body=pos===0 ? 1.24 : .78
+      const strike=(frame,pitch,shape,volume,length,pan,cents)=>{
+        const osc=ctx.createOscillator(),env=ctx.createGain()
+        osc.setPeriodicWave(shape)
+        osc.frequency.value=hz(pitch)
+        osc.detune.setValueAtTime(cents+(shape===tine?145:31),frame)
+        osc.detune.linearRampToValueAtTime(cents,frame+.019)
+        const peak=volume*velocity
+        env.gain.setValueAtTime(0,frame)
+        env.gain.linearRampToValueAtTime(peak,frame+.004)
+        env.gain.exponentialRampToValueAtTime(peak*.42,frame+length*.32)
+        env.gain.exponentialRampToValueAtTime(.0001,frame+length)
+        osc.connect(env).connect(pan)
+        if(pan===out)env.connect(hall)
+        osc.start(frame);osc.stop(frame+length+.003)
+      }
+      strike(t,key,mallet,.168,body*q,out,0)
+      strike(t,key,tine,.168,.52*q,answer?right:left,4)
+      strike(t+.006,key+12,reed,.092,.73*q,answer?left:right,-5)
+      strike(t+.014,key+12,string,.098,.66*q,right,7)
+      strike(t,key+24,ping,open ? .083 : .059,.51*q,left,-2)
+      strike(t+.003,key+24,tine,.064,.17*q,out,6)
+      strike(t+q*.75,key+12,mallet,.041,.51*q,left,-6)
+      if(!pos)strike(t+q*.5,key,mallet,.063,.56*q,right,0)
+    }
     const hollow=wave([0,1,.032,.3,.014,.14,.008,.079,0,.037,0,.018])
     const aMinor={c:60,d:62,e:64,f:65,g:67,a:69,b:71,C:72,D:74,E:76,F:77,G:79,A:81}
     const dMinor={...aMinor,b:70}
@@ -164,13 +192,14 @@ export function instruments({ctx,out,echo}){
       const build=lift?24:20,quiet=bar>=build-8&&bar<build
       const final=bar>=build,roll=quiet&&bar>=build-2
       const cut=(bar===build-1||bar===31)&&i>=12
-      const driving=!quiet&&!cut
+      const intro=lift&&bar<4
+      const driving=!intro&&!quiet&&!cut
       const degree=song.chords[bar%song.chords.length]
       const root=pitch(song,degree)
       const sub=root>=67?root-36:root-24
       const line=song.hooks[bar]
       if(!i){
-        if(bar===0||bar===build||bar===(lift?8:6))sweep(t,q*2.6,false)
+        if((!lift&&!bar)||bar===build||bar===(lift?8:6))sweep(t,q*2.6,false)
         if(bar===build-1||bar===31)sweep(t,q*3.8,true)
         // Open the filter impression by moving the sustained harmony up
         // an octave during the climb, then leave the drop clear for the riff.
@@ -178,8 +207,13 @@ export function instruments({ctx,out,echo}){
           const k=pitch(song,degree+d)
           const pad=k>71?k-12:k
           voice(t,pad,string,backing,quiet ? .048 : .024,3.68*q,.23*q,.91*q,n*6-6)
-          if(quiet)voice(t,pad+12,reed,n===1?left:right,.021,3.6*q,.8*q,q,n*3-3)
+          if(quiet||intro)voice(t,pad+12,reed,n===1?left:right,.021,3.6*q,.8*q,q,n*3-3)
+          if(lift){
+            voice(t,pad+12,string,n===1?right:left,.031,3.84*q,.45*q,1.45*q,n*5-4)
+            voice(t,pad+24,string,n===1?left:right,.017,3.95*q,.72*q,q,6-n*5)
+          }
         }
+        if(lift&&(quiet||intro))voice(t,root-12,string,backing,.065,3.83*q,.18*q,q)
       }
       if(i%4===0){
         const gain=backing.gain
@@ -208,14 +242,19 @@ export function instruments({ctx,out,echo}){
         }
       }
       if(roll&&!cut&&i%(bar===build-1?1:2)===0)hit(t,true)
-      if(cut)return
+      if(cut&&!lift)return
       if(lift){
-        // Keep the gated chords below the alternating lead figures.
-        if((!quiet||roll)&&[1,3,6,9,11,14].includes(i)){
-          for(const d of [0,2,4])tone(t,pitch(song,degree+d),string,q*.29,.039)
+        if((final||roll||bar>=8&&!quiet)&&!cut&&i%4===3){
+          const key=pitch(song,degree+[0,4,7,4][i>>2])
+          voice(t,key,chip,backing,.046,.08*q,.004,.19*q)
         }
-        if(i%4===3&&(final||quiet))voice(t,root+12,ping,i%8===3?left:right,.042,.07*q,.003,.28*q)
-      }else if(i%2===0){
+        if(i%2===0){
+          const k=pitches[line[i>>1]]
+          if(k!==undefined)liftBell(t,k-12,i>>1,q,final||quiet)
+        }
+        return
+      }
+      if(i%2===0){
         // The octave/fifth ostinato continues through the rests in the lead.
         const k=sub+24+[0,7,12,7][(i>>1)%4]
         voice(t,k,hollow,backing,quiet ? .074 : .059,q*.29,.006,q*.21)
@@ -226,23 +265,14 @@ export function instruments({ctx,out,echo}){
       if(k===undefined)return
       let slots=1
       while(line[pos+slots]==='-')slots++
-      const span=slots*q*.5
-      if(lift){
-        const length=span*(quiet ? .89 : .73)
-        voice(t,k,laser,left,.113,length,.006,.095,-9)
-        voice(t,k,laser,right,.112,length,.008,.1,9)
-        voice(t,k-12,string,backing,.085,length,.011,.12)
-        voice(t,k+12,ping,right,final ? .058 : .035,.046,.003,.135)
-      }else{
-        const len=span*(slots>2 ? .73 : .79)
-        const from=pitches[line[pos-1]]
-        const slide=from===undefined?0:(from-k)*.38
-        voice(t,k,hollow,out,.173,len,.006,.115,0,slide)
-        voice(t,k+12,reed,left,.042,len,.009,.14,-4,slide)
-        voice(t,k,hollow,right,.044,len,.008,.185,5,slide)
-        voice(t+1.5*q,k,hollow,left,.039,len*.74,.01,.14)
-        if(final)voice(t,k-12,string,backing,.081,len,.01,.13)
-      }
+      const len=slots*q*.5*(slots>2 ? .73 : .79)
+      const from=pitches[line[pos-1]]
+      const slide=from===undefined?0:(from-k)*.38
+      voice(t,k,hollow,out,.173,len,.006,.115,0,slide)
+      voice(t,k+12,reed,left,.042,len,.009,.14,-4,slide)
+      voice(t,k,hollow,right,.044,len,.008,.185,5,slide)
+      voice(t+1.5*q,k,hollow,left,.039,len*.74,.01,.14)
+      if(final)voice(t,k-12,string,backing,.081,len,.01,.13)
     }
     return (song,step,t,q)=>{
       const i=step%16,bar=step>>4,part=bar>>3,j=bar%8
@@ -429,6 +459,7 @@ export function createSynth(addEffects){
     current.origin=ctx.currentTime-beat*current.q
     current.stamp=performance.now()
     current.beat=beat
+    if(current.recording)current.recording.source.playbackRate.value=bpm/current.recording.bpm
     echo.delayTime.setTargetAtTime(current.q*.75,ctx.currentTime,.035)
   }
   function setVolume(value){
@@ -477,7 +508,20 @@ export function createSynth(addEffects){
         // Keep the first downbeat even if the device takes time to wake.
         if(step||position>2)step=Math.max(step,Math.floor(position))
         while(origin+step*q/4<now+.2){
-          play(playlist.at(step),step,Math.max(now,origin+step*q/4),q)
+          const track=playlist.at(step),local=playlist.localStep(step)
+          const when=Math.max(now,origin+step*q/4)
+          if(track.recording){
+            // One source per pass, including resume partway through a file.
+            const pass=step-local
+            if(song.recording?.pass!==pass){
+              const source=ctx.createBufferSource()
+              source.buffer=track.recording
+              source.playbackRate.value=60/(q*track.bpm)
+              source.connect(song.out)
+              source.start(when,local*15/track.bpm)
+              song.recording={source,bpm:track.bpm,pass}
+            }
+          }else play(track,local,when,q)
           step++
         }
       }
@@ -536,7 +580,7 @@ export function createRideAudio(){
   playlist.order='one'
   const synth=createSynth((ctx,master)=>{wind=airRush(ctx,master)})
   function stop(pause=false){
-    resumeBeat=pause?(synth.position()??resumeBeat)%(trackSteps/4):0
+    resumeBeat=pause?(synth.position()??resumeBeat)%(playlist.span/4):0
     active=false
     wind=null
     synth.stop()
@@ -548,7 +592,7 @@ export function createRideAudio(){
     if(active)return
     active=true
     playlist.select(tracks.findIndex(song=>song.voice==='lift'))
-    synth.start(defaultBpm,resumeBeat,playlist).catch(()=>stop())
+    synth.start(tracks[playlist.index].bpm??defaultBpm,resumeBeat,playlist).catch(()=>stop())
   }
   return {sync,stop,update(speed,roll,flying,windOn){wind?.(speed,roll,flying,windOn)}}
 }

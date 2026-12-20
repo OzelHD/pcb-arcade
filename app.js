@@ -1,4 +1,5 @@
 import {icon} from './icons.js'
+import {pickMirRecording,resetMirRecording} from './music.js'
 import {checklist,inventory,shopping,csv,componentIndex} from './tracker.js'
 import {directoryFiles,selectedFiles,directoryHandle,scan} from './workspace.js'
 
@@ -442,7 +443,8 @@ function help(){
  <p>Walk or surf off the rim to follow gravity around to the other face. A low dive past the edge or dropping from flight with L also works. Press <b>O</b> for a backflip or <b>Shift+O</b> for a frontflip. In flight these perform vertical loops.</p>
  <p><b>F</b> starts flight. Move the mouse or arrows toward the desired heading. Up climbs. J switches to a manual flight stick with pull-back to climb. V holds your bank. E rolls right, Shift+E left. H turns home until you steer. Q/A adjust throttle, Z/X control rudder and Tab toggles boost. F toggles flaps, W/S adjust them. B toggles the brake, G the gear. Space fires.</p>
  <p>Click the rocket icon to arm the viewer. Press 1 for rockets, 2 for the ion beam or 3 for a plasma fan. Click to fire. Weapons are always available in Explorer and Party Mode (F8). With the mouse unlocked in Explorer, use Shift+click to shoot. N toggles shot sounds independently of music.</p>
- <p>Party Mode starts music at 160 BPM. Press Space for fireworks. Pick a track, shuffle the set or repeat a favorite. Adjust the volume or click Music on to mute. Escape returns to the tracker.</p>
+ <p>Euro-Mir opens at 140 BPM. Other tracks start at 160 BPM. Click the tempo to switch. Space launches fireworks. Escape returns to the tracker.</p>
+ <p>File → Load Euro-Mir recording plays your local audio in Party, Surf and Fly. It stays in this tab until you reload or choose Use Euro-Mir synth.</p>
  <p>Click a BOM row to record allocated stock, unreceived orders or notes. To Order combines shortfalls by part number. Review missing numbers and hardware before purchase.</p>
  <p>Export CSV saves the visible rows. Edits save in this browser and never change KiCad files. Changed references or part identities may need new allocations.</p>`)
 }
@@ -457,6 +459,7 @@ function maximize(which){
  }
 }
 const actions={
+ loadMir:()=>pickMirRecording(feedback),resetMir:()=>resetMirRecording(feedback),
  party:()=>{if(!$('partyButton').disabled)viewer?.control('party')},
  explore:()=>{if(!$('exploreButton').disabled)viewer?.control('explore')},
  rockets:()=>viewer?.control('rockets'),
@@ -472,7 +475,7 @@ const actions={
  all:()=>{setTab('order');$('scope').value='all';renderTable();if(['viewer','tasks'].includes(main.dataset.full))maximize(main.dataset.full)},
 }
 const menus={
- File:[['Link KiCad folder','link'],['Open board files','files'],['Refresh folder','sync','F5'],['Unlink & show demo','demo'],null,['Export visible CSV','export','Ctrl+E'],['Download backup','backup']],
+ File:[['Link KiCad folder','link'],['Open board files','files'],['Refresh folder','sync','F5'],['Unlink & show demo','demo'],null,['Load Euro-Mir recording…','loadMir'],['Use Euro-Mir synth','resetMir'],null,['Export visible CSV','export','Ctrl+E'],['Download backup','backup']],
  Edit:[['Undo','undo','Ctrl+Z'],['Redo','redo','Ctrl+Y'],null,['Find','find','Ctrl+F']],
  View:[['3D viewer','maximize'],['Build checklist','tasks'],['Expand table','table'],null,['Reset view','home'],['Auto rotate','spin'],['Explode assembly','layers'],['Rockets','rockets'],['PCB Explorer','explore','F7'],['Party Mode','party','F8'],['Full screen','fullscreen']],
  Project:[['New task','newTask'],['Add part','newPart'],null,['KiCad 3D models','models'],['KiCad sources','sources']],

@@ -1,7 +1,7 @@
 import * as T from './three.module.js'
 import {nightScene,scenes,smithLayout} from './night.js'
 import {createSynth} from './synth.js'
-import {createPlaylist,tracks,trackSteps,defaultBpm,minBpm,maxBpm} from './music.js'
+import {createPlaylist,tracks,defaultBpm,minBpm,maxBpm} from './music.js'
 
 const tau=Math.PI*2
 
@@ -110,6 +110,8 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
   const play=el('play'),music=el('music'),preset=el('preset')
   const sky=nightScene(el('night'),el('sparks')),synth=createSynth()
   const playlist=createPlaylist(),song=el('song'),progress=el('trackProgress')
+  const mir=tracks.findIndex(t=>t.voice==='lift')
+  let automaticTempo=true,lastIndex=-1
   for(const [i,track] of tracks.entries()){
     song.add(new Option(String(i+1).padStart(2,'0')+'  '+track.title+' / '+track.style,String(i)))
   }
@@ -125,14 +127,19 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
     const step=t*4
     playlist.sync(step)
     if(song.selectedIndex!==playlist.index)song.selectedIndex=playlist.index
-    progress.style.setProperty('--progress',(step%trackSteps)/trackSteps*100+'%')
+    if(lastIndex!==playlist.index){
+      lastIndex=playlist.index
+      if(automaticTempo)tempo((tracks[lastIndex].bpm??defaultBpm)-bpm)
+    }
+    progress.style.setProperty('--progress',playlist.localStep(step)/playlist.span*100+'%')
   }
   function changeTrack(select){
     // Keep camera motion continuous while the new song starts on beat one.
     visualOffset+=beat()
+    synth.stop()
     select()
-    phase=0;epoch=performance.now()
     updateSong(0)
+    phase=0;epoch=performance.now()
     transport()
     refresh()
   }
@@ -169,9 +176,10 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
     circuit=makeCircuit(board,model)
     phase=lastBar=visualOffset=0;epoch=performance.now()
     running=false;sound=true
+    lastIndex=-1;automaticTempo=true
+    song.options[mir].text=String(mir+1).padStart(2,'0')+'  Euro-Mir / '+(tracks[mir].recording?'Local recording':tracks[mir].style)
     playlist.rewind()
     updateSong(0)
-    tempo(defaultBpm-bpm)
     running=motion
     el('partyBoard').textContent=board.name
     el('night').hidden=el('sparks').hidden=false
@@ -252,9 +260,10 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
       if(!e.repeat)fireworks()
     }
   }
-  el('slower').onclick=()=>tempo(-5)
-  el('faster').onclick=()=>tempo(5)
-  el('tempo').onclick=()=>tempo((bpm===140?defaultBpm:140)-bpm)
+  function manualTempo(change){automaticTempo=false;tempo(change)}
+  el('slower').onclick=()=>manualTempo(-5)
+  el('faster').onclick=()=>manualTempo(5)
+  el('tempo').onclick=()=>manualTempo((bpm===140?defaultBpm:140)-bpm)
   el('prevSong').onclick=()=>changeTrack(()=>playlist.previous())
   el('nextSong').onclick=()=>changeTrack(()=>playlist.next())
   song.onchange=()=>changeTrack(()=>playlist.select(song.selectedIndex))

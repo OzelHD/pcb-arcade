@@ -6,13 +6,10 @@ export const minBpm=80,maxBpm=240
 
 // The two opening mixes use named pitches. Upper case starts at C5,
 // lower case at C4. B is natural in A minor and flat in D minor.
-const mirHook=['aEFEDECE','aEFEDEGE']
-const ascent=['abCDEFED','Cba---..']
-const climb=[...mirHook,...mirHook,...mirHook,...ascent]
-const tower=[
-  'a---b---','C---D---','E---F---','E---D---',
-  'C---b---','a-------',...ascent
-]
+// Lift: downbeat, two empty eighths, pickup, then two echo pairs.
+// The bell plays one octave below the written upper layer.
+const climb=['a..aEECC','a..aEECC','a..aEECC','a..aEECC',
+             'a..aFFDD','a..aFFDD','g..gEECC','g..gEECC']
 const signal=[
   'D-...EFE','D-...EFE','DEFEDEFE','DEFED-a-','C-------','........'
 ]
@@ -27,9 +24,9 @@ const descent=[0,0,0,0,4,4],rise=[3,3,3,3,5,5],turn=[0,0,3,5]
 // on sixteenths. The last chart uses the original synth score.
 export const tracks=[
   {
-    title:'Euro-Mir',style:'Lift Off! synth mix',root:57,voice:'lift',
-    chords:[0,5,3,6,0,5,3,6], // Am - F - Dm - G
-    hooks:[...climb,...climb,...tower,...climb],
+    title:'Euro-Mir',style:'Lift Off! · On-ride synth',root:57,voice:'lift',bpm:140,
+    chords:[0,0,0,0,3,3,2,2],
+    hooks:[...climb,...climb,...climb,...climb],
     kick:[0,4,8,12],snare:[4,12],hats:[2,6,10,14],bass:'..0...0...0...0.'
   },
   {
@@ -117,9 +114,39 @@ export function pitch(song,degree){
   return song.root+12*Math.floor(degree/7)+notes[(degree%7+7)%7]
 }
 
+// A selected recording lives only in this tab. The picker is independent
+// of the linked board directory and never writes to the user's projects.
+const mir=tracks.find(t=>t.voice==='lift')
+export function pickMirRecording(feedback){
+  const picker=document.createElement('input')
+  picker.type='file'
+  picker.accept='audio/*'
+  picker.onchange=async()=>{
+    const file=picker.files[0]
+    if(!file)return
+    try{
+      feedback('Opening local Euro-Mir audio…')
+      const decoder=new OfflineAudioContext(2,1,44100)
+      const buffer=await decoder.decodeAudioData(await file.arrayBuffer())
+      if(buffer.duration<1)throw Error()
+      mir.recording=buffer
+      feedback('Euro-Mir · '+file.name+' · Party, Surf and Fly')
+    }catch{feedback('Cannot play this audio file. Try MP3 or WAV.',true)}
+  }
+  picker.click()
+}
+export function resetMirRecording(feedback){
+  delete mir.recording
+  feedback('Euro-Mir · Using built-in synth')
+}
+
 export function createPlaylist(random=Math.random){
-  let index=0,cycle=0,order='all',bag=[]
+  let index=0,origin=0,order='all',bag=[]
   const history=[],count=tracks.length
+  function span(){
+    const song=tracks[index]
+    return song.recording?Math.ceil(song.recording.duration*song.bpm/15):trackSteps
+  }
   function ahead(manual=false){
     if(order==='one'&&!manual)return index
     if(order!=='shuffle')return (index+1)%count
@@ -143,16 +170,18 @@ export function createPlaylist(random=Math.random){
   return {
     get index(){return index},
     set order(value){order=value;bag=[]},
-    select(n){choose(n);cycle=0},
-    next(){choose(ahead(true));cycle=0},
-    previous(){index=history.pop()??(index+count-1)%count;bag=[];cycle=0},
-    rewind(){cycle=0},
+    select(n){choose(n);origin=0},
+    next(){choose(ahead(true));origin=0},
+    previous(){index=history.pop()??(index+count-1)%count;bag=[];origin=0},
+    rewind(){origin=0},
+    get span(){return span()},
+    localStep(step){return (step-origin)%span()},
     sync(step){
-      while(step>=(cycle+1)*trackSteps){choose(ahead());cycle++}
+      while(step>=origin+span()){origin+=span();choose(ahead())}
     },
     // Peek into the next track for sample-accurate scheduling, without
     // changing the displayed title until the downbeat has actually arrived.
-    at(step){return tracks[step>=(cycle+1)*trackSteps?ahead():index]}
+    at(step){return tracks[step>=origin+span()?ahead():index]}
   }
 }
 
