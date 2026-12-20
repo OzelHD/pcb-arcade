@@ -512,14 +512,14 @@ export function makeViewer(container,onSelect){
   })
   const partyButton=document.getElementById('partyButton')
   new ResizeObserver(resize).observe(frame)
-  function draw(angle,turn,lift,magnification,x,y,spin,intro=0,drift=0){
+  function draw(angle,turn,lift,magnification,x,y,spin,intro=0,drift=0,slot){
     const {pivot,corners,parts,center}=model
     pivot.rotation.set((angle+intro*12)*rad,(turn+drift-intro*27)*rad,0,'XYZ')
     for(const p of parts){
       p.obj.position.y=p.base+(p.base>center.y?1:-1)*.012*lift
     }
     const box=framing(corners,angle,turn,spin,lift)
-    const fit=Math.min(width*.89/box.width,height*.92/box.height)
+    const fit=Math.min((slot?.width??width)*.89/box.width,(slot?.height??height)*.92/box.height)
     const scale=fit*magnification*(1-.23*intro)
     cam.left=-width/(2*scale);cam.right=-cam.left;cam.top=height/(2*scale);cam.bottom=-cam.top
     pivot.position.set(x/scale-box.x,y/scale-box.y,0)
@@ -545,7 +545,7 @@ export function makeViewer(container,onSelect){
       if(!dirty&&!rockets.busy&&(!party.moving||ms-lastFrame<30))return
       lastFrame=ms;dirty=false
       const pose=party.tick(width,height)
-      draw(pose.tilt,pose.yaw,pose.lift,pose.zoom,0,pose.offset,false)
+      draw(pose.tilt,pose.yaw,pose.lift,pose.zoom,pose.slot?.boardX??0,pose.offset,false,0,0,pose.slot)
       return
     }
     if(probeDirty)probe()

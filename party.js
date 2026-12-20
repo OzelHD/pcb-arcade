@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import {nightScene,scenes} from './night.js'
+import {nightScene,scenes,smithLayout} from './night.js'
 import {createSynth} from './synth.js'
 import {createPlaylist,tracks,trackSteps,defaultBpm,minBpm,maxBpm} from './music.js'
 
@@ -116,7 +116,7 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
   const lights=scene.children.filter(n=>n.isDirectionalLight).map(light=>({
     light,color:light.color.clone(),intensity:light.intensity,position:light.position.clone()
   }))
-  let bpm=defaultBpm,phase=0,epoch=0,running=false,sound=true,circuit,lastBar=0,visualOffset=0
+  let bpm=defaultBpm,phase=0,epoch=0,running=false,sound=true,circuit,lastBar=0,visualOffset=0,probe
   function beat(){
     if(!running)return phase
     return synth.position()??phase+(performance.now()-epoch)*bpm/60000
@@ -191,6 +191,7 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
       light.color.copy(color);light.intensity=intensity;light.position.copy(position)
     }
     sky.clear()
+    probe=undefined
     el('night').hidden=el('sparks').hidden=true
     canvas.setAttribute('aria-label',description)
     frame.style.removeProperty('--neon')
@@ -211,7 +212,7 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
       lastBar=bar
       launch(w*(bar%2 ? .15 : .85),h*.26)
     }
-    sky.draw(w,h,preset.selectedIndex,t,synth.spectrum())
+    sky.draw(w,h,preset.selectedIndex,t,synth.spectrum(),probe)
     const colors=['#fff4fc',theme.a,theme.b,theme.c]
     const levels=[2.3,3.2,4.1,1.4]
     lights.forEach(({light},i)=>{
@@ -223,10 +224,23 @@ export function createParty(frame,scene,motion,redraw,fire,clearRockets){
     circuit.light(t,theme)
     // Reassemble fully between each smooth eight-beat lift.
     const lift=.53*Math.max(0,Math.sin(t*tau/16))**4
+    if(theme.smith){
+      const slot=smithLayout(w,h)
+      return {yaw:-35+t*4,tilt:38+14*Math.sin(t*tau/24),lift:lift*.72,
+              zoom:.95+pulse*.021,slot,offset:slot.boardY+h*.012*Math.sin(t*tau/8)}
+    }
     return {yaw:-35+t*6,tilt:35+13*Math.sin(t*tau/24),lift,
             zoom:.81+pulse*.014,offset:h*.026*Math.sin(t*tau/8)}
   }
-  preset.onchange=refresh
+  preset.onchange=()=>{probe=undefined;refresh()}
+  function probeChart(e){
+    if(!player.open||!scenes[preset.selectedIndex].smith)return
+    probe=e.type==='pointermove'?{x:e.offsetX,y:e.offsetY}:undefined
+    if(!running)redraw()
+  }
+  canvas.addEventListener('pointermove',probeChart)
+  canvas.addEventListener('pointerleave',probeChart)
+  canvas.addEventListener('pointercancel',probeChart)
   el('partyExit').onclick=stop
   player.oncancel=e=>{e.preventDefault();stop()}
   player.onkeydown=e=>{
