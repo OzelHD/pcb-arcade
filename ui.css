@@ -215,7 +215,7 @@ body{height:auto;min-height:100dvh}main{flex:auto;padding:4px}
 #explorer{order:2;margin-top:4px}#tree{display:flex;flex-flow:row wrap;gap:3px;padding:5px}
 #tree .root{display:none}#tree .branch{height:28px;margin:0;font-size:12px}#tree .branch:before,#tree .branch:after{display:none}
 #tasks{order:3;margin-top:4px}#checklist{max-height:340px}#properties{order:4;margin-top:4px}#specs{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
-#lower{order:5;margin-top:4px;flex:none;height:480px}#splitter,.toolbar .sep,#file,.aris{display:none}
+#lower{order:5;margin-top:4px;flex:none;height:480px}#splitter,.toolbar .sep,#file{display:none}
 #viewbar .hint{display:block}.toolbar{height:auto;flex-wrap:wrap}.toolbar button{font-size:12px;height:29px}
 .toolbar #syncStatus{padding:0 7px}nav button{padding:2px 8px}
 main[data-full]{height:calc(100dvh - 146px)}#tabbar{gap:2px}#filters{padding:0 0 3px;flex-basis:100%}
@@ -226,7 +226,6 @@ footer{justify-content:space-between}#feedback{min-width:60px}#time{margin-left:
 /* Narrow desktop panes keep the project, model, task list and BOM in view. */
 @media(min-width:680px) and (max-width:965px){
  body{height:100dvh;min-height:798px;font-size:12px}
- .aris{display:block;width:57px}
  .titlebar{height:33px}.toolbar{height:39px}nav{height:25px}
  #projectTitle{display:block;font-size:12px}
  .toolbar .small{display:flex}.toolbar .grip{display:block}

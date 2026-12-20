@@ -42,14 +42,19 @@ function updateButtons(){
  $('rescan').hidden=!folder
  for(const id of ['rescan','linkButton'])$(id).disabled=busy
 }
+function scanProgress(label){
+ syncIndicator(label)
+ $('linkButton').querySelector('span').textContent=label
+ if(!viewer)$('modelNote').textContent=label+'…'
+}
 async function install(handle,list,automatic=false){
  if(busy)return
  busy=true
  updateButtons()
- syncIndicator('Reading folder')
+ if(!automatic)scanProgress('Reading folder')
  try{
   const files=handle?await directoryFiles(handle):selectedFiles(list)
-  const {boards,errors}=await scan(files,automatic?catalog.boards:[],s=>syncIndicator(s))
+  const {boards,errors}=await scan(files,automatic?catalog.boards:[],scanProgress)
   if(automatic&&boards.length===catalog.boards.length&&boards.every((b,i)=>b===catalog.boards[i])){
    catalog.error=''
    catalog.errors=errors
