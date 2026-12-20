@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#002684">
+ <title>PCB Arcade · EOS Hardware Tracker</title>
+ <meta name="description" content="Walk, fly and surf a circuit board in 3D. Play on the demo or open KiCad layouts directly from your computer.">
+ <link rel="icon" href="rocket.svg">
+ <link rel="stylesheet" href="ui.css">
+ <link rel="stylesheet" href="explore.css">
+ <script type="module" src="app.js"></script>
+</head>
+<body>
+ <header>
+  <div class="titlebar">
+   <img src="rocket.svg" width="26" height="26" alt="">
+   <h1>EOS Hardware Tracker</h1><span id="projectTitle"></span>
+   <div class="grow"></div>
+   <strong class="edition">PCB ARCADE</strong>
+   <button data-act="help" aria-label="Help" title="Help (F1)">?</button>
+   <button data-act="fullscreen" aria-label="Toggle full screen" title="Toggle full screen" data-icon="max"></button>
+  </div>
+  <nav id="menubar" aria-label="Menu"></nav>
+  <div class="toolbar">
+   <div class="grip"></div>
+   <button id="linkButton" data-act="link" data-icon="folder" title="Read .kicad_pcb files locally from this computer"><span>Link KiCad folder</span></button>
+   <button id="rescan" data-act="sync" data-icon="sync" title="Refresh linked files (F5)" hidden>Refresh</button>
+   <input id="folderPicker" type="file" webkitdirectory multiple hidden>
+   <input id="filePicker" type="file" multiple accept=".kicad_pcb,.glb" hidden>
+   <div class="sep"></div>
+   <button data-act="newTask" data-icon="task">New Task</button>
+   <button data-act="newPart" data-icon="add">Add Part</button>
+   <div class="sep"></div>
+   <button data-act="export" data-icon="export">Export CSV</button>
+   <button id="exploreButton" data-act="explore" data-icon="explore" aria-haspopup="dialog" aria-keyshortcuts="F7" title="Walk, fly or surf across the PCB (F7)" disabled>Explore</button>
+   <button id="partyButton" data-act="party" data-icon="party" aria-haspopup="dialog" aria-keyshortcuts="F8" title="Party Mode (F8)" disabled>Party Mode</button>
+   <div class="sep"></div>
+   <button class="small" data-act="undo" title="Undo (Ctrl+Z)" data-icon="undo" disabled></button>
+   <button class="small" data-act="redo" title="Redo (Ctrl+Y)" data-icon="redo" disabled></button>
+   <div class="grow"></div>
+   <button id="syncStatus" class="inset" data-act="sources"><i class="led"></i><span>Opening demo…</span></button>
+  </div>
+ </header>
+ <main>
+  <div id="upper">
+   <aside id="left">
+    <section class="panel" id="explorer">
+     <h2 data-icon="folder">Project Explorer<span class="grooves"></span><button data-act="sources" class="tiny" data-icon="details" title="KiCad sources"></button></h2>
+     <div id="tree" class="inset"></div>
+    </section>
+    <section class="panel" id="properties">
+     <h2 data-icon="details">Board Properties<span class="grooves"></span></h2>
+     <div id="specs"></div>
+    </section>
+   </aside>
+   <section id="viewer" class="panel">
+    <h2 data-icon="cube">3D Board Viewer<span class="grow"></span>
+     <span id="traceStatus" title="Ray tracing progress in samples per pixel" hidden><i></i><span></span></span>
+     <button class="tiny" data-act="maximize" title="Maximize viewer" data-icon="max"></button>
+    </h2>
+    <div id="viewport" class="inset">
+     <canvas id="night" aria-hidden="true" hidden></canvas>
+     <canvas id="pcb" tabindex="0" aria-label="3D circuit board. Hover to inspect a component. Drag to rotate, scroll to zoom and shift-drag to pan."></canvas>
+     <canvas id="sparks" aria-hidden="true" hidden></canvas>
+     <div id="weaponHUD">
+      <span id="rocketStatus" hidden></span>
+      <button id="shotSound" aria-pressed="true" title="Shot sounds (N)">SFX on</button>
+     </div>
+     <div id="viewLabel"></div>
+     <div id="modelNote">Opening workspace…</div>
+     <canvas id="axis" width="160" height="160" aria-hidden="true"></canvas>
+     <div id="zoom"><span id="readout"></span></div>
+     <div id="viewTools">
+      <button title="Rockets · Click the PCB to fire · 1–3 switch weapons" aria-label="Rockets" aria-pressed="false" data-view="rockets" data-icon="rocket" disabled></button>
+      <button title="Auto rotate" aria-label="Auto rotate" data-view="spin" data-icon="spin"></button>
+      <button title="Explode assembly" aria-label="Explode assembly" data-view="layers" data-icon="layers"></button>
+      <div class="sep"></div>
+      <button title="Zoom in" aria-label="Zoom in" data-view="zoomIn" data-icon="zoomIn"></button>
+      <button title="Zoom out" aria-label="Zoom out" data-view="zoomOut" data-icon="zoomOut"></button>
+      <button title="Reset view" aria-label="Reset view" data-view="home" data-icon="expand"></button>
+     </div>
+     <button id="located" hidden></button>
+     <div id="targetBox" hidden></div>
+     <div id="partTip" role="tooltip" hidden>
+      <div class="tipHead" data-icon="chip"><strong></strong><span>Reference</span></div>
+      <dl><dt>Value</dt><dd></dd><dt>Part no.</dt><dd></dd><dt>DNP</dt><dd></dd></dl>
+     </div>
+    </div>
+    <div id="viewbar">
+     <span class="grip"></span>
+     <select id="perspective" aria-label="Board orientation"><option value="home">Isometric</option><option value="top">Top view</option><option value="bottom">Bottom view</option></select>
+     <div class="sep"></div>
+     <span class="hint">Drag to rotate · Scroll to zoom</span>
+     <div class="grow"></div>
+     <button id="tracing" data-view="trace" data-icon="ray" aria-pressed="true" title="Ray trace the board when stationary">Ray trace</button>
+     <button id="dnp" data-view="dnp" aria-pressed="true" hidden><i aria-hidden="true"></i><span>DNP</span></button>
+     <button data-view="grid" data-icon="grid" title="Show grid">Grid</button>
+    </div>
+   </section>
+   <section class="panel" id="tasks">
+    <h2 data-icon="tasks">Build Checklist<span class="grooves"></span><button class="tiny" data-act="tasks" title="Expand checklist" data-icon="max"></button></h2>
+    <div id="progress"></div>
+    <div class="inset" id="checklist"></div>
+    <form id="quick"><input aria-label="New task name" id="taskName" maxlength="120" required placeholder="Add a task…"><button title="Add task" type="submit">+ Add</button></form>
+   </section>
+  </div>
+  <div id="splitter" title="Drag to resize" role="separator" aria-label="Resize parts list" tabindex="0"></div>
+  <section id="lower" class="panel">
+   <div id="tabbar">
+    <div id="tabs">
+     <button data-tab="bom" data-icon="grid">Bill of Materials<span></span></button>
+     <button data-tab="order" data-icon="cart">To Order<span></span></button>
+     <button data-tab="log" data-icon="log">Activity Log</button>
+    </div>
+    <div class="grow"></div>
+    <div id="filters">
+     <select id="scope" aria-label="Project scope"><option value="board">Current board</option><option value="all">All boards</option></select>
+     <select id="filter" aria-label="Filter parts"><option>All statuses</option><option>Needed</option><option>Ordered</option><option>In stock</option><option>Review</option><option>Skipped</option><option>No build</option></select>
+     <label class="search" data-icon="glass"><input type="search" id="search" aria-label="Search parts" placeholder="Find part…"></label>
+     <button data-act="table" class="tiny" title="Maximize table" data-icon="max"></button>
+    </div>
+   </div>
+   <div id="scroll" class="inset">
+    <table id="items"><thead></thead><tbody></tbody></table>
+    <div id="empty" hidden></div>
+   </div>
+  </section>
+ </main>
+ <footer><span id="feedback" role="status">Ready</span><span id="file" data-icon="folder"></span><span id="partCount"></span><span id="time"></span><i></i></footer>
+ <div id="popup" hidden></div>
+ <dialog id="expedition" aria-labelledby="expeditionTitle">
+  <h2 data-icon="explore"><span id="expeditionTitle">PCB Explorer</span><span id="worldName"></span><span class="grow"></span>
+   <button id="leaveWorld" data-icon="close" title="Return to tracker (Esc)">Exit <kbd>Esc</kbd></button>
+  </h2>
+  <div id="pilotTools">
+   <button id="walk" data-icon="walk" title="Walk or land (L)">Walk</button>
+   <button id="fly" data-icon="fly" title="Take flight (F)">Fly</button>
+   <button id="loopFlight" title="Backflip (O) · Shift for frontflip">Flip ↻</button>
+   <button id="surf" title="Surf copper traces (T)" aria-pressed="false">Surf</button>
+   <button id="mouseLock" aria-pressed="false" title="Lock or release the mouse (M)">Lock mouse</button>
+   <div class="sep"></div>
+   <select id="worldSide" aria-label="Board side"><option>Front</option><option>Back</option></select>
+   <select id="gotoPart" aria-label="Travel to component"></select>
+   <button id="respawn" data-icon="undo" title="Return to start (R)" aria-label="Return to start"></button>
+   <select data-weapon aria-label="Weapon"></select>
+  </div>
+  <div id="worldStage">
+   <div id="flightHUD">
+    <div id="telemetry"><b id="pilotMode"></b><span id="airspeed"></span><span id="altitude"></span></div>
+    <div id="instruments" hidden></div>
+    <canvas id="attitude" aria-hidden="true" hidden></canvas>
+    <div id="radar"><canvas id="map" width="300" height="240" aria-label="Board map and heading"></canvas></div>
+    <div id="reticle"></div>
+    <div id="sight" hidden></div>
+   </div>
+   <div id="captureNotice" hidden>
+    <span id="captureText" role="status"></span>
+    <button id="retryLock">Lock mouse</button>
+    <button id="desktopView">Open in browser</button>
+    <button id="dismissCapture" aria-label="Dismiss mouse notice">×</button>
+   </div>
+   <div id="touchDrive">
+    <button data-hold="KeyW" aria-label="Forward">▲</button>
+    <button data-hold="KeyA" aria-label="Left">◀</button>
+    <button data-hold="KeyS" aria-label="Back">▼</button>
+    <button data-hold="KeyD" aria-label="Right">▶</button>
+    <button data-hold="Space">Jump</button>
+    <button data-hold="KeyC">Crouch</button>
+   </div>
+  </div>
+  <div id="pilotHelp" class="inset"></div>
+ </dialog>
+ <dialog id="party" aria-labelledby="partyTitle">
+  <h2 data-icon="party"><span id="partyTitle">EOS Party Mode</span><span id="partyBoard"></span><span class="grow"></span>
+   <select data-weapon aria-label="Weapon"></select>
+   <button id="partyExit" data-icon="close" aria-label="Exit Party Mode" title="Return to tracker (Esc)">Exit <kbd>Esc</kbd></button>
+  </h2>
+  <div id="partyStage"></div>
+  <div id="jukebox" role="group" aria-label="Jukebox">
+   <div class="songs">
+    <button id="prevSong" title="Previous track" aria-label="Previous track"><i></i></button>
+    <div class="trackScreen">
+     <select id="song" aria-label="Party track"></select>
+     <div id="trackProgress" aria-hidden="true"></div>
+    </div>
+    <button id="nextSong" title="Next track" aria-label="Next track"><i></i></button>
+   </div>
+   <select id="orderMode" aria-label="Play order">
+    <option value="all">Play all</option><option value="shuffle">Shuffle</option><option value="one">Repeat one</option>
+   </select>
+   <label id="loudness"><span>Vol</span><input id="volume" aria-label="Music volume" type="range" min="0" max="100" value="52"></label>
+  </div>
+  <div id="deck">
+   <div class="transport">
+    <button id="play"><i></i><span>Pause</span></button>
+    <button id="music" data-icon="music" aria-pressed="true" title="Toggle music"><span>Music on</span></button>
+   </div>
+   <label><span>Scene</span><select id="preset" aria-label="Party scene">
+    <option>Neon Drive</option><option>Polar Lights</option><option>Lunar Orbit</option>
+   </select></label>
+   <div class="tempo">
+    <button id="slower" title="Slower" aria-label="Slower">−</button>
+    <output id="tempo">160 BPM</output>
+    <button id="faster" title="Faster" aria-label="Faster">+</button>
+   </div>
+   <button id="burst" data-icon="burst" title="Launch fireworks (Space)">Fireworks</button>
+  </div>
+ </dialog>
+ <dialog id="dialog" aria-labelledby="dialogTitle"><form id="editor"><h2><span id="dialogTitle"></span><span class="grow"></span><button type="button" data-act="close" data-icon="close" class="tiny" aria-label="Close"></button></h2><div id="body"></div><div id="actions"></div></form></dialog>
+</body>
+</html>

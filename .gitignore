@@ -1,0 +1,12 @@
+*.kicad_*
+*.step
+*.stp
+*.zip
+*.log
+*.csv
+*.glb
+!demo/eos-Taks-PCB.glb
+tracker.json
+node_modules/
+cache/
+.env*
