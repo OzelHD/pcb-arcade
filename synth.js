@@ -14,7 +14,7 @@ const score=[
 ]
 const hz=midi=>440*2**((midi-69)/12)
 
-function instruments({ctx,out,echo}){
+export function instruments({ctx,out,echo}){
   const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.25),ctx.sampleRate)
   const samples=noise.getChannelData(0)
   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -93,10 +93,158 @@ function instruments({ctx,out,echo}){
     }
   }
 
+  // The two space tracks share a stereo hall and a ducked backing bus.
+  // Build them only when either track is actually queued.
+  let space
+  function spaceBand(){
+    const left=ctx.createStereoPanner(),right=ctx.createStereoPanner()
+    left.pan.value=-.75;right.pan.value=.75
+    const backing=ctx.createGain(),hall=ctx.createConvolver(),room=ctx.createGain()
+    const ir=ctx.createBuffer(2,Math.ceil(ctx.sampleRate*1.65),ctx.sampleRate)
+    for(let c=0;c<2;c++){
+      const tail=ir.getChannelData(c)
+      let tap=0
+      for(let n=Math.floor(ctx.sampleRate*.026);n<tail.length;n++){
+        tap=.69*tap+.31*(Math.random()*2-1)
+        tail[n]=tap*(1-n/tail.length)**4
+      }
+    }
+    hall.buffer=ir
+    room.gain.value=.22
+    hall.connect(room).connect(out)
+    for(const bus of [left,right,backing]){bus.connect(out);bus.connect(hall)}
+    const reed=wave([0,1,.21,.12,.026,.09,.06,.03])
+    const string=wave([0,1,.58,.33,.25,.17,.14,.1,.09,.08,.055,.04,.04,.03])
+    const ping=wave([0,1,.12,.025,.27,0,.02,.08])
+
+    function voice(t,key,shape,bus,level,length,attack,release,cents=0,slide=0,vibrato=false){
+      const osc=ctx.createOscillator(),env=ctx.createGain(),amp=env.gain
+      osc.setPeriodicWave(shape)
+      osc.frequency.value=hz(key)
+      osc.detune.setValueAtTime(cents+slide*100,t)
+      const settle=t+Math.min(length*.42,.082)
+      osc.detune.linearRampToValueAtTime(cents,settle)
+      if(vibrato){
+        // Let long notes bloom into vibrato after the initial pitch scoop.
+        for(let n=1;n*.048<length;n++){
+          osc.detune.linearRampToValueAtTime(cents+Math.sin(n*Math.PI/2)*Math.min(17,n*2),settle+n*.048)
+        }
+      }
+      amp.setValueAtTime(0,t)
+      amp.linearRampToValueAtTime(level,t+Math.min(attack,length*.8))
+      amp.linearRampToValueAtTime(level*.76,t+length)
+      amp.exponentialRampToValueAtTime(.0001,t+length+release)
+      osc.connect(env).connect(bus)
+      if(bus!==backing)env.connect(echo)
+      osc.start(t);osc.stop(t+length+release+.003)
+    }
+    function sweep(t,duration,up){
+      const wash=ctx.createBufferSource(),hp=ctx.createBiquadFilter(),env=ctx.createGain()
+      wash.buffer=noise;wash.loop=true
+      hp.type='bandpass';hp.Q.value=1.4
+      hp.frequency.setValueAtTime(up?310:8500,t)
+      hp.frequency.exponentialRampToValueAtTime(up?10500:380,t+duration)
+      env.gain.setValueAtTime(0,t)
+      env.gain.linearRampToValueAtTime(.12,t+duration*(up ? .94 : .02))
+      env.gain.linearRampToValueAtTime(0,t+duration)
+      wash.connect(hp).connect(env).connect(out)
+      env.connect(hall)
+      wash.start(t);wash.stop(t+duration)
+    }
+    return (song,step,t,q)=>{
+      const i=step%16,bar=step>>4,part=bar>>3,j=bar%8
+      const dream=song.voice==='orbit',drop=part===3,breakdown=part===2
+      const lifting=breakdown&&j>=4,cut=j===7&&i>=12
+      const driving=!cut&&(!breakdown||(lifting&&j<6))
+      const chord=song.chords[j],root=pitch(song,chord)
+      // Raise the leading tone on the last chord of each phrase.
+      const key=d=>pitch(song,d)+(j===7&&(d%7+7)%7===6?1:0)
+      const line=(part===1?song.answer:breakdown?song.bridge:song.hooks)[j]
+      if(i===0){
+        if(!j&&!breakdown)sweep(t,3*q,false)
+        if(j===7||bar===21)sweep(t,4*q,true)
+        // A short ascending radio call at launch and at the end of the break.
+        if(!dream&&(bar===0||bar===23)){
+          for(const [n,d] of [0,4,7].entries())tone(t+n*q*.25,pitch(song,d)+12,ping,q*.22,.071,true)
+        }
+        for(const [n,d] of [0,2,4,8].entries()){
+          const k=key(chord+d)
+          const note=k>song.root+9?k-24:k-12
+          voice(t,note,string,backing,breakdown ? .048 : .031,q*3.82,q*.38,q*.8,n%2?6:-6)
+        }
+      }
+      if(i%4===0){
+        const gain=backing.gain
+        gain.setValueAtTime(1,t)
+        if(driving){
+          gain.linearRampToValueAtTime(.16,t+.012)
+          gain.setValueAtTime(.16,t+q*.19)
+          gain.linearRampToValueAtTime(1,t+q*.51)
+        }
+      }
+      if(driving&&song.kick.includes(i))drum(t,true)
+      if(driving&&song.snare.includes(i)){
+        hit(t,true);hit(t+.014,true)
+        tone(t,55,'triangle',.135,.19)
+      }
+      if(driving&&song.hats.includes(i)){
+        hit(t,false)
+        if(i%4===2)hit(t+.049,false)
+      }
+      if(lifting&&!cut&&i%(j<6?4:j===6?2:1)===0)hit(t,true)
+      if(cut&&!breakdown&&i!==15)hit(t,i===12||i===14)
+      if(driving&&song.bass[i]!=='.'){
+        const sub=root>69?root-36:root-24
+        const offset=Number(song.bass[i])
+        const k=sub+key(chord+offset)-root
+        const length=q*(song.bass[i+1]==='.' ? .48 : .24)
+        tone(t,k,grit,length,offset ? .18 : .31)
+        if(!offset)tone(t,k,'sine',length,.11)
+      }
+      if(cut)return
+      // Alternating stereo sequencer. The rave part replies on the offbeat
+      // with short, deliberately detuned organ chords.
+      if(dream||breakdown||part===1||drop){
+        const d=[0,4,7,2,4,7,9,4][i%8]
+        const k=key(chord+d)-(root>song.root+3?12:0)
+        tone(t,k,ping,q*.38,breakdown ? .066 : .046,true)
+        if(i%2===1)voice(t,k+12,ping,i%4===1?left:right,.024,q*.07,.003,q*.22)
+      }
+      if(!dream&&!breakdown&&i%4===2){
+        for(const d of [0,2,4])tone(t,key(chord+d)-12,voices.organ,q*.41,.063,true)
+      }
+      if(i%2)return
+      const slot=i/2
+      if(!/\d/.test(line[slot]))return
+      let len=1
+      while(line[slot+len]==='-')len++
+      const k=key(Number(line[slot])),span=q*.5*len
+      if(dream){
+        const prev=line.slice(0,slot).replace(/-+$/,'').at(-1)
+        const slide=/\d/.test(prev)?key(Number(prev))-k:-.58
+        voice(t,k,reed,left,.142,span*.92,.03,.21,0,slide,true)
+        voice(t,k,reed,right,.097,span*.93,.041,.28,6,slide,true)
+        voice(t,k+12,ping,right,.038,span*.67,.014,.19,-4,slide)
+        if(drop||part===1)voice(t,k-12,string,backing,drop ? .126 : .068,span*.88,.012,.14)
+      }else{
+        const length=span*(len>1 ? .88 : .64)
+        voice(t,k,string,left,.114,length,.008,.085,-10,-.29)
+        voice(t,k,string,right,.111,length,.009,.085,10,-.29)
+        voice(t,k-12,voices.brass,backing,.098,length,.008,.1)
+        if(drop)voice(t,k+12,reed,right,.047,length,.012,.1,3)
+        if(len===1&&slot%4===3)tone(t+q*.25,k-12,grit,q*.22,.082,true)
+      }
+    }
+  }
+
   // Four eight-bar phrases: hook, variation, breakdown/build and final drop.
   return (song,absoluteStep,time,q)=>{
     const step=absoluteStep%trackSteps
     if(song.original)return original(step,time,q)
+    if(song.voice==='rave'||song.voice==='orbit'){
+      space??=spaceBand()
+      return space(song,step,time,q)
+    }
     const i=step%16,bar=Math.floor(step/16),section=Math.floor(bar/8)
     const phrase=bar%8,root=song.chords[phrase],notes=song.hooks[phrase]
     const t=time+(i%2 ? (song.swing||0)*q/4 : 0)
