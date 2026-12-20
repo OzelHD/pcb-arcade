@@ -197,6 +197,14 @@ function renderBoard(){
  const b=current,rec=record(b.id)
  $('projectTitle').textContent='—  '+b.name
  $('viewLabel').innerHTML=`<b>${esc(b.name)}</b>${b.rev?'Rev '+esc(b.rev)+' &nbsp;·&nbsp; ':''}${b.size.join(' × ')} mm`
+ if(b!==demo){
+  const chip=document.createElement('button')
+  chip.className='geometry'+(b.glb&&!b.stale&&!b.missing?.length?'':' estimated')
+  chip.textContent=b.missing?.length?'KiCad 3D · '+b.missing.length+' missing':b.glb?(b.stale?'Older KiCad 3D':'KiCad 3D'):'Estimated 3D · Improve'
+  chip.title='3D model details and KiCad exporter'
+  chip.dataset.act='models'
+  $('viewLabel').append(chip)
+ }
  syncIndicator(catalog.sync,catalog.error)
  const fields=[['Revision',b.rev||'—'],['Dimensions',b.size.join(' × ')+' mm'],['Copper layers',b.layers],['Footprints',b.footprints.length],['Vias',b.vias.length]]
  $('specs').innerHTML=fields.map(([k,v])=>`<div class="spec">${k}<b>${esc(v)}</b></div>`).join('')+`<label class="spec">Build quantity<input type="number" min="0" max="9999" value="${rec.builds??1}" id="builds" title="Number of boards to build"></label>`
@@ -394,9 +402,24 @@ function exportCSV(){
  download((allScope()?'PCB-Arcade':current.name)+'-'+tab+'.csv',csv(visible,fields),'text/csv;charset=utf-8')
  feedback('Exported '+visible.length+' rows')
 }
+function models(){
+ const b=current
+ const msg=b===demo?'This demo includes a KiCad 3D export.':b.glb?
+  'Using '+esc(b.glb.name)+' from your computer.'+(b.stale?' This model is older than the layout.':''):
+  'Showing estimated component bodies. KiCad layouts reference external STEP files. To see the installed shapes, export on the computer with those libraries.'
+ dialog('KiCad 3D models',`<p class="message">${msg}</p>
+ ${b.missing?.length?'<p>Missing models for '+esc(b.missing.join(', '))+'</p>':''}
+ <p><b>For a whole folder</b></p>
+ <p>Use the local exporter with KiCad 10 and Python 3.10 or later. Open it, choose the same folder you linked here, then click Refresh when it finishes. It writes GLB files to a separate <code>PCB Arcade Models</code> folder. It leaves your designs untouched.</p>
+ <p><a class="exporter" download="export_models.py" href="./export_models.py">Download local exporter</a> · <a target="_blank" rel="noopener" href="https://github.com/OzelHD/pcb-arcade/blob/main/export_models.py">Read source</a></p>
+ <p><b>For one board</b></p>
+ <p>In KiCad’s PCB Editor, export a binary glTF with pads and silkscreen, using the default origin. Save it next to the layout as <code>${esc(b.name)}.glb</code>. Select both files together or refresh the linked folder.</p>
+ <p>Missing libraries can leave components out of KiCad’s export. Rerun the exporter after moving parts or changing packages.</p>`)
+}
 function sources(){
  dialog('KiCad folders',`<p><b>Link KiCad folder</b> opens all .kicad_pcb layouts in a folder and its subfolders. Your files stay on this computer. The tracker saves edits in this browser.</p>
- <p>Component bodies are estimated from footprints. For detailed models, put a KiCad-exported .glb of the same name next to each board. Include pads and silkscreen and use the default origin. Parts lists come from the layout and exclude DNP footprints.</p>
+ <p>For detailed models, use the local KiCad exporter or put a matching .glb next to each board. Layout-only imports estimate package shapes. Parts lists exclude DNP footprints.</p>
+ <p><button type="button" data-act="models">3D models &amp; exporter</button></p>
  <p>${folder?'Read-only link · Checks every 30 seconds while idle.':reconnect?'Click Reconnect folder to allow access again.':current===demo?'Playing the built-in demo.':'Folder snapshot · Select your folder again to update it.'}</p>
  <p><button type="button" id="chooseDir">Link another folder</button> <button type="button" id="chooseFiles">Open board files</button>
  ${folder||reconnect||current!==demo?'<button type="button" id="disconnect">Unlink &amp; show demo</button>':''}</p>
@@ -439,7 +462,7 @@ const actions={
  rockets:()=>viewer?.control('rockets'),
  undo:()=>undo(),redo:()=>undo(true),help,sources,close:()=>$('dialog').close(),
  fullscreen:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>feedback('Full screen unavailable',true)),
- link:()=>link(),sync:()=>folder?install(folder):link(),files:()=>$('filePicker').click(),demo:()=>useDemo(),
+ models,link:()=>link(),sync:()=>folder?install(folder):link(),files:()=>$('filePicker').click(),demo:()=>useDemo(),
  export:exportCSV,backup:()=>download('eos-tracker.json',JSON.stringify(state,null,2),'application/json'),
  newTask:()=>editTask(), newPart:()=>editPart(),maximize:()=>maximize('viewer'),tasks:()=>maximize('tasks'),table:()=>maximize('table'),
  bom:()=>setTab('bom'),order:()=>setTab('order'),log:()=>setTab('log'),
@@ -452,7 +475,7 @@ const menus={
  File:[['Link KiCad folder','link'],['Open board files','files'],['Refresh folder','sync','F5'],['Unlink & show demo','demo'],null,['Export visible CSV','export','Ctrl+E'],['Download backup','backup']],
  Edit:[['Undo','undo','Ctrl+Z'],['Redo','redo','Ctrl+Y'],null,['Find','find','Ctrl+F']],
  View:[['3D viewer','maximize'],['Build checklist','tasks'],['Expand table','table'],null,['Reset view','home'],['Auto rotate','spin'],['Explode assembly','layers'],['Rockets','rockets'],['PCB Explorer','explore','F7'],['Party Mode','party','F8'],['Full screen','fullscreen']],
- Project:[['New task','newTask'],['Add part','newPart'],null,['KiCad sources','sources']],
+ Project:[['New task','newTask'],['Add part','newPart'],null,['KiCad 3D models','models'],['KiCad sources','sources']],
  Tools:[['Bill of materials','bom'],['Combined shopping list','all'],['Review part numbers','review'],['Activity log','log']],
  Help:[['Using EOS Tracker','help','F1'],['Source details','sources']]
 }

@@ -8,5 +8,6 @@
 !demo/eos-Taks-PCB.glb
 tracker.json
 node_modules/
+__pycache__/
 cache/
 .env*

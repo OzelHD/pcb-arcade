@@ -49,6 +49,17 @@ test('leaves unrelated folders and backups alone, preserves identical stems',asy
 test('a broken layout is rejected without accepting schematics',()=>{
   for(const s of ['(kicad_sch)','(kicad_pcb','(kicad_pcb)','not a board'])assert.throws(()=>parseBoard(s))
 })
+test('uses matching KiCad exports in a mirrored cache with sidecar priority',()=>{
+  const layout={name:'radio.kicad_pcb',size:678,lastModified:11}
+  const a={size:6200,lastModified:32},b={size:8200,lastModified:30}
+  const cached=[
+    ['Boards/alpha/PCB/radio.kicad_pcb',layout],
+    ['Boards/beta/PCB/radio.kicad_pcb',layout],
+    ['Boards/PCB Arcade Models/alpha/PCB/radio.glb',a]
+  ]
+  assert.deepEqual(pairFiles(cached).map(f=>f.glb),[a,undefined])
+  assert.deepEqual(pairFiles([...cached,['Boards/alpha/PCB/radio.glb',b]]).map(f=>f.glb),[b,undefined])
+})
 test('demo is a self-contained KiCad 3D model and playable trace map',()=>{
   const board=JSON.parse(readFileSync(new URL('./demo/board.json',import.meta.url)))
   const file=readFileSync(new URL('./demo/eos-Taks-PCB.glb',import.meta.url))

@@ -29,6 +29,12 @@ The browser reads modern KiCad S-expression layouts, including top and bottom tr
 
 For more accurate geometry, export a binary glTF from KiCad with pads, silkscreen and the default origin. Place it next to the layout with the same base name, such as `radio.glb` alongside `radio.kicad_pcb`. An example command is `kicad-cli pcb export glb --include-pads --include-silkscreen --subst-models --output radio.glb radio.kicad_pcb`.
 
+### Build a complete folder of models
+
+Choose **Project → KiCad 3D models** to download [the optional local exporter](export_models.py). Run it on the computer with KiCad 10, Python 3.10+ and the relevant KiCad libraries. Open it and choose the same project folder as in the browser, or run `python export_models.py "path/to/your/folder"`. Refresh the linked folder after it finishes.
+
+The exporter works on temporary copies and creates a **PCB Arcade Models** directory inside the chosen folder. It mirrors each layout's path in this directory. A matching GLB beside a layout takes precedence over the cache. The exporter can resolve moved files by unique model filename within the folder. Check the terminal for missing models and export warnings. Use `--force` to regenerate the cache after installing new libraries. Only process projects you trust.
+
 ## Storage
 
 The site ships as static files. It reads selected files locally and has no board upload service. Tracker edits are local to this browser. On browsers supporting directory handles, the site remembers the selected handle and checks for changes every 30 seconds while idle. The browser may ask you to reconnect. Other browsers use a snapshot that you can refresh by selecting the folder again.

@@ -99,7 +99,7 @@ function rings(paths){
 }
 export function parseBoard(raw){
   const b={rev:'',generator:'',layers:2,thickness:1.6,tracks:[],arcs:[],vias:[],footprints:[],packages:[],
-    components:Object.create(null),dnp:[],silk:[],issues:[],pcb:true,parts:[],bom:'Layout',schematic:false}
+    components:Object.create(null),modeled:[],dnp:[],silk:[],issues:[],pcb:true,parts:[],bom:'Layout',schematic:false}
   const edges=[],groups=new Map()
   function drawing(e,project=p=>p,ref=''){
     const layer=get(e,'layer')
@@ -164,6 +164,7 @@ export function parseBoard(raw){
     }
     if(pads.length)b.packages.push({ref,x,z,angle,back,pads,footprint,value})
     if(!ref)continue
+    if(many(e,'model').some(m=>get(m,'hide')!=='yes'&&!m.includes('hide')))b.modeled.push(ref)
     b.footprints.push([ref,x,z,back])
     b.components[ref]={value,pn}
     if(dnp)b.dnp.push(ref)

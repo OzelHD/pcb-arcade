@@ -23,7 +23,11 @@ export function pairFiles(files){
   return files.filter(([n])=>/\.kicad_pcb$/i.test(n)).sort(([a],[b])=>a.localeCompare(b))
     .map(([name,file])=>{
       const path=name.replace(/\.kicad_pcb$/i,'')
-      const glb=models.get(path.toLowerCase()+'.glb')
+      // Keep generated files out of the individual hardware repositories.
+      // Mirror subdirectories to distinguish identically named layouts.
+      const parts=path.toLowerCase().split('/')
+      const cached=[parts[0],'pcb arcade models',...parts.slice(1)].join('/')+'.glb'
+      const glb=models.get(path.toLowerCase()+'.glb')||models.get(cached)
       const version=[file.lastModified,file.size,glb?.size,glb?.lastModified].join('-')
       return {source:name,id:'local:'+path,name:path.split('/').pop(),file,glb,version}
     })
@@ -63,7 +67,9 @@ export async function scan(files,previous,progress){
       try{
         worker??=new Worker(new URL('./reader.js',import.meta.url),{type:'module'})
         const b=await read(worker,file)
-        boards.push({...b,name,source,id,model:version,glb})
+        const stale=glb&&glb.lastModified<file.lastModified
+        if(stale)b.issues.push('The 3D export is older than this layout. Refresh the export if parts have moved.')
+        boards.push({...b,name,source,id,model:version,glb,stale})
       }catch(error){errors.push(source+' — '+error.message)}
     }
   }finally{worker?.terminate()}

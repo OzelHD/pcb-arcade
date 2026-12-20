@@ -721,9 +721,27 @@ export function makeViewer(container,onSelect){
             const binary=await b.glb.arrayBuffer()
             if(token!==request)return
             assembly=unpack(readGLB(binary),b,false)
+            const present=new Set(assembly.parts.map(p=>p.obj.name))
+            b.missing=b.modeled.filter(ref=>!present.has(ref))
+            if(b.missing.length){
+              const message='Missing from the KiCad 3D export: '+b.missing.join(', ')
+              if(!b.issues.includes(message))b.issues.push(message)
+              const badge=frame.querySelector('.geometry')
+              if(badge){
+                badge.textContent='KiCad 3D · '+b.missing.length+' missing'
+                badge.classList.add('estimated')
+                badge.title=message
+              }
+            }
           }catch{
             b.issues.push('Could not read the companion GLB. Showing generated packages.')
             b.glb=null
+            const badge=frame.querySelector('.geometry')
+            if(badge){
+              badge.classList.add('estimated')
+              badge.textContent='Estimated 3D · Improve'
+            }
+            document.getElementById('file').textContent=b.source+' · Could not read GLB'
           }
         }
         model=assembly||unpack(buildPackages(b),b,true)

@@ -105,6 +105,10 @@ button.tiny{min-height:18px;height:18px;width:19px;padding:1px;color:var(--ink)}
 #axis,#viewLabel,#zoom,#modelNote,#located{position:absolute;pointer-events:none;z-index:2;font:12px/1.6 var(--mono);text-shadow:0 1px 2px #000;color:#a4c8e8}
 #axis{width:76px;height:76px;bottom:8px;left:10px}
 #viewLabel{top:14px;left:17px}
+#viewLabel .geometry{display:flex;pointer-events:auto;margin-top:3px;font:11px var(--mono);background:#081625dd;box-shadow:none;min-height:19px;border:1px solid #457763;color:#8affc7;padding:2px 5px;letter-spacing:.3px}
+#viewLabel .geometry.estimated{color:#ffdf92;border-color:#8f713e}
+#viewLabel .geometry:hover{background:#184268;text-decoration:underline}
+#body .exporter{display:inline-block;color:#032d7a;background:var(--face);box-shadow:var(--raised);padding:6px 10px;font-weight:bold}
 #viewLabel b{display:block;color:#e2f3ff;font-weight:normal;font-size:14px}
 #viewLabel b:before{content:'';display:inline-block;height:8px;width:8px;background:#5aec80;margin-right:8px;box-shadow:0 0 6px #55f67560}
 #zoom{bottom:13px;right:17px}
